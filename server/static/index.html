@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>变声</title>
+<style>
+  :root{
+    --bg:#0f1115; --card:#171a21; --card2:#1e222b; --line:#2a2f3a;
+    --fg:#e6e8ee; --dim:#9aa3b2; --acc:#5b8cff; --ok:#3ecf8e; --warn:#f5a623; --err:#ff6b6b;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 "Microsoft YaHei",-apple-system,"Segoe UI",sans-serif}
+  header{display:flex;align-items:center;gap:16px;padding:14px 20px;border-bottom:1px solid var(--line);background:var(--card)}
+  header h1{font-size:19px;margin:0;letter-spacing:2px}
+  .pill{padding:3px 10px;border-radius:99px;font-size:12px;border:1px solid var(--line);background:var(--card2);color:var(--dim)}
+  .pill.on{color:var(--ok);border-color:#265c46}
+  .pill.err{color:var(--err);border-color:#6b2b2b}
+  .grow{flex:1}
+  main{display:grid;grid-template-columns:300px minmax(0,1fr) 340px;gap:14px;padding:14px 20px;align-items:start}
+  main>*{min-width:0}
+  @media(max-width:1100px){main{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
+  .card h2{font-size:14px;margin:0 0 10px;color:var(--dim);font-weight:600;letter-spacing:1px}
+  .row{display:flex;align-items:center;gap:8px;margin:8px 0}
+  .row label{flex:0 0 78px;color:var(--dim);font-size:13px}
+  select,input[type=text],input[type=number]{flex:1;background:var(--card2);color:var(--fg);border:1px solid var(--line);
+    border-radius:6px;padding:6px 8px;font:inherit;min-width:0}
+  input[type=range]{flex:1;accent-color:var(--acc)}
+  button{background:var(--card2);color:var(--fg);border:1px solid var(--line);border-radius:6px;
+    padding:7px 12px;font:inherit;cursor:pointer}
+  button:hover{border-color:var(--acc)}
+  button.primary{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+  button.danger{background:#3a1f22;border-color:#6b2b2b;color:#ffb3b3}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .vlist{display:flex;flex-direction:column;gap:6px;max-height:340px;overflow:auto}
+  .vitem{border:1px solid var(--line);border-radius:8px;padding:8px 10px;cursor:pointer;background:var(--card2)}
+  .vitem:hover{border-color:#3c4459}
+  .vitem.sel{border-color:var(--acc);background:#1b2436}
+  .vname{font-weight:600}
+  .vmeta{font-size:12px;color:var(--dim);margin-top:2px}
+  .tag{display:inline-block;padding:1px 6px;border-radius:4px;font-size:11px;margin-right:6px;
+    border:1px solid var(--line);color:var(--dim)}
+  .tag.mit{color:var(--ok);border-color:#265c46}
+  .tag.no{color:var(--warn);border-color:#6b5326}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
+  .stat{background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+  .stat b{display:block;font-size:18px;font-weight:600}
+  .stat span{font-size:12px;color:var(--dim)}
+  #log{height:150px;overflow:auto;background:#0b0d11;border:1px solid var(--line);border-radius:8px;
+    padding:8px 10px;font:12px/1.6 Consolas,monospace;color:#b9c2d0;white-space:pre-wrap}
+  audio{width:100%;margin-top:8px}
+  .hint{font-size:12px;color:var(--dim);margin-top:8px}
+  .ok{color:var(--ok)} .warn{color:var(--warn)} .err{color:var(--err)}
+</style>
+</head>
+<body>
+<header>
+  <h1>变声</h1>
+  <span class="pill" id="svc">服务状态：连接中</span>
+  <span class="pill" id="modelPill">音色：-</span>
+  <span class="pill" id="rtPill">实时：未启动</span>
+  <div class="grow"></div>
+  <span class="pill" id="epPill">默认输出：-</span>
+</header>
+
+<main>
+  <!-- 音色 -->
+  <section class="card">
+    <h2>音色</h2>
+    <div class="vlist" id="vlist"></div>
+    <div class="row"><label>变调</label><input type="range" id="pitch" min="-12" max="12" value="12"><span id="pitchV" style="width:52px;text-align:right">+12</span></div>
+    <div class="row"><label>索引比例</label><input type="range" id="irate" min="0" max="1" step="0.05" value="0.75"><span id="irateV" style="width:52px;text-align:right">0.75</span></div>
+    <button class="primary" id="applyVoice" style="width:100%">应用音色</button>
+    <div class="hint">变调：男声变女声一般 +12 半音；0 = 只换音色不改音高。</div>
+  </section>
+
+  <!-- 实时 -->
+  <section class="card">
+    <h2>实时变声</h2>
+    <div class="row"><label>输入设备</label><select id="inDev"></select></div>
+    <div class="row"><label>输出设备</label><select id="outDev"></select></div>
+    <div class="row"><label>块大小</label><input type="number" id="blockMs" value="150" min="120" max="500" step="10"><span class="hint">ms，越小越低延迟（不能低于推理耗时）</span></div>
+    <div class="row"><label>增益</label><input type="number" id="gain" value="1.0" step="0.1"></div>
+    <div class="row">
+      <button class="primary" id="rtStart">开始实时变声</button>
+      <button class="danger" id="rtStop" disabled>停止</button>
+      <button id="selftest">通路自检</button>
+    </div>
+    <div class="stats">
+      <div class="stat"><b id="sProc">-</b><span>每块耗时 ms</span></div>
+      <div class="stat"><b id="sUnder">-</b><span>输出欠载</span></div>
+      <div class="stat"><b id="sLate">-</b><span>丢弃块</span></div>
+      <div class="stat"><b id="sUp">-</b><span>已运行 s</span></div>
+    </div>
+    <div class="hint" id="rtHint">戴耳机使用；外放会被麦克风拾回形成啸叫。启动后请等「每块耗时」稳定再开口（头几秒在预热，会丢块）。</div>
+    <h2 style="margin-top:14px">日志</h2>
+    <div id="log"></div>
+  </section>
+
+  <!-- 文件变声 -->
+  <section class="card">
+    <h2>文件变声</h2>
+    <input type="file" id="file" accept="audio/*">
+    <div class="row"><button class="primary" id="conv" style="width:100%">变声</button></div>
+    <div id="convInfo" class="hint"></div>
+    <audio id="player" controls></audio>
+    <div class="hint">输出会落在 <code>audio\web\</code>。</div>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+let models=[], devices=null, cfg={}, selected=null, CONFIG={};
+
+function log(s){ const el=$('log'); el.textContent += s+"\n"; el.scrollTop=el.scrollHeight; }
+
+async function api(path, opts){
+  const r = await fetch(path, opts);
+  if(!r.ok){ let d=''; try{ d=(await r.json()).detail||await r.text(); }catch(e){ d=r.statusText; }
+    throw new Error(typeof d==='string'?d:JSON.stringify(d)); }
+  return r.json();
+}
+
+async function boot(){
+  try{
+    const h = await api('/api/health');
+    $('svc').textContent='服务状态：运行中 · 端口 '+h.port;
+    $('svc').classList.add('on');
+    $('epPill').textContent='默认输出：'+(h.default_endpoint||'-');
+  }catch(e){ $('svc').textContent='服务状态：未连接'; $('svc').classList.add('err'); }
+
+  cfg = await api('/api/config'); CONFIG = cfg;
+  $('pitch').value = cfg.pitch; $('pitchV').textContent = (cfg.pitch>0?'+':'')+cfg.pitch;
+  $('irate').value = cfg.index_rate; $('irateV').textContent = Number(cfg.index_rate).toFixed(2);
+  $('blockMs').value = cfg.block_ms; $('gain').value = cfg.gain;
+
+  devices = await api('/api/devices');
+  fillDevices();
+  models = await api('/api/models');
+  renderModels();
+  selectModel(cfg.model);
+  poll();
+}
+
+function fillDevices(){
+  const ins=[], outs=[];
+  for(const d of devices.devices){
+    const tag = `${d.name}  [${d.api_name} ${d.samplerate}Hz ${d.max_input||d.max_output}ch]`;
+    if(d.max_input>0) ins.push({v:d.index, t:tag, n:d.name, a:d.api});
+    if(d.max_output>0) outs.push({v:d.index, t:tag, n:d.name, a:d.api});
+  }
+  // 名字前缀相同即视为同一设备（PortAudio 会截断长名字）
+  const same=(a,b)=>!a||!b||a===b||a.startsWith(b)||b.startsWith(a);
+  const mk=(sel,arr,defApi,defName,defIdx)=>{ sel.innerHTML='';
+    arr.forEach(o=>{ const op=document.createElement('option'); op.value=o.v+'|'+o.a; op.textContent=o.t; sel.appendChild(op); });
+    const d=arr.find(o=>same(o.n,defName) && o.a===defApi)
+          || arr.find(o=>same(o.n,defName))
+          || arr.find(o=>o.v===defIdx) || arr[0];
+    if(d) sel.value=d.v+'|'+d.a;
+  };
+  const defIn = devices.devices.find(d=>d.index===devices.default_input);
+  const defOutApi = (CONFIG && CONFIG.output_api!=null) ? CONFIG.output_api : 2;
+  mk($('inDev'), ins, defIn?defIn.api:-1, devices.default_input_name, devices.default_input);
+  mk($('outDev'), outs, defOutApi, devices.default_output_name, devices.default_output);
+}
+
+function renderModels(){
+  const box=$('vlist'); box.innerHTML='';
+  for(const m of models){
+    const lic = m.license==='MIT' ? '<span class="tag mit">MIT</span>' : '<span class="tag no">'+ (m.license||'未知') +'</span>';
+    const sr = m.sample_rate || (m.sr||'?');
+    const el=document.createElement('div');
+    el.className='vitem';
+    el.innerHTML = `<div class="vname">${m.name}</div>
+      <div class="vmeta">${lic}<span class="tag">${sr}Hz</span>
+      ${m.info?'<span class="tag">'+m.info+'</span>':''}
+      <span class="tag">${(m.size_pth/1e6).toFixed(0)}MB</span></div>`;
+    el.onclick=()=>{ selectModel(m.name); };
+    el.dataset.name=m.name;
+    box.appendChild(el);
+  }
+}
+function selectModel(name){
+  selected=name;
+  document.querySelectorAll('.vitem').forEach(e=>e.classList.toggle('sel', e.dataset.name===name));
+  $('modelPill').textContent='音色：'+name;
+}
+
+$('pitch').oninput = e => $('pitchV').textContent = (e.target.value>0?'+':'')+e.target.value;
+$('irate').oninput = e => $('irateV').textContent = Number(e.target.value).toFixed(2);
+
+$('applyVoice').onclick = async ()=>{
+  const btn=$('applyVoice'); btn.disabled=true; btn.textContent='加载中…';
+  try{
+    const r = await api('/api/voice',{method:'POST',headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({model:selected, pitch:parseInt($('pitch').value), index_rate:parseFloat($('irate').value)})});
+    log(`音色切换：${r.model} ${r.pitch>=0?'+':''}${r.pitch} 半音（${r.reloaded?'重载模型':'复用已加载'}，${r.load_ms}ms）`);
+    $('modelPill').textContent=`音色：${r.model} ${r.pitch>=0?'+':''}${r.pitch}`;
+  }catch(e){ log('切音色失败：'+e.message); alert('切音色失败：'+e.message); }
+  btn.disabled=false; btn.textContent='应用音色';
+};
+
+async function rtStart(){
+  const btn=$('rtStart'); btn.disabled=true;
+  try{
+    const [iIdx,iApi] = $('inDev').value.split('|');
+    const [oIdx,oApi] = $('outDev').value.split('|');
+    const inSel = $('inDev').selectedOptions[0];
+    const outSel = $('outDev').selectedOptions[0];
+    const inName = inSel.textContent.split('  [')[0];
+    const outName = outSel.textContent.split('  [')[0];
+    const body={ model:selected, pitch:parseInt($('pitch').value),
+      index_rate:parseFloat($('irate').value),
+      input: inName, input_api: parseInt(iApi),
+      output: outName, output_api: parseInt(oApi),
+      block_ms: parseInt($('blockMs').value),
+      gain: parseFloat($('gain').value) };
+    const r = await api('/api/realtime/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    log('实时变声已启动：'+JSON.stringify(r.devices));
+    $('rtStart').disabled=true; $('rtStop').disabled=false;
+  }catch(e){ log('启动失败：'+e.message); alert('启动失败：'+e.message); }
+  btn.disabled=false;
+}
+$('rtStart').onclick = rtStart;
+$('rtStop').onclick = async ()=>{
+  try{ await api('/api/realtime/stop',{method:'POST'}); log('实时变声已停止'); }catch(e){ log(e.message); }
+  $('rtStart').disabled=false; $('rtStop').disabled=true;
+};
+$('selftest').onclick = async ()=>{
+  try{
+    const [oIdx,oApi] = $('outDev').value.split('|');
+    const r = await api('/api/selftest',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({api:parseInt(oApi)})});
+    log('自检：麦克风 rms='+r.mic_rms+' 写1秒耗时='+r.write_seconds+'s → '+(r.ok?'通过':'不通过'));
+    if(!r.ok) log('  '+r.hint);
+  }catch(e){ log('自检失败：'+e.message); }
+};
+$('conv').onclick = async ()=>{
+  const f=$('file').files[0];
+  if(!f){ alert('先选一个音频文件'); return; }
+  const btn=$('conv'); btn.disabled=true; btn.textContent='变声中…';
+  const fd=new FormData();
+  fd.append('file', f);
+  fd.append('model', selected);
+  fd.append('pitch', $('pitch').value);
+  fd.append('index_rate', $('irate').value);
+  try{
+    const r = await fetch('/api/convert',{method:'POST',body:fd});
+    if(!r.ok){ const t=await r.text(); throw new Error(t); }
+    const blob = await r.blob();
+    $('player').src = URL.createObjectURL(blob);
+    $('convInfo').innerHTML='完成，可播放或下载：<a href="'+URL.createObjectURL(blob)+'" download="voice_changed.wav">下载 wav</a>';
+    log('文件变声完成：'+f.name);
+  }catch(e){ log('变声失败：'+e.message); alert('变声失败：'+e.message); }
+  btn.disabled=false; btn.textContent='变声';
+};
+
+async function poll(){
+  try{
+    const s = await api('/api/realtime/status');
+    $('rtPill').textContent = s.running ? ('实时：运行中 · '+(s.devices.output? s.devices.output.name:'')) : '实时：未启动';
+    $('rtPill').classList.toggle('on', s.running);
+    $('sProc').textContent = s.avg_proc_ms? s.avg_proc_ms.toFixed(1):'-';
+    $('sUnder').textContent = s.underrun ?? 0;
+    $('sLate').textContent = s.late ?? 0;
+    $('sUp').textContent = s.uptime? s.uptime.toFixed(0):'-';
+  }catch(e){}
+  setTimeout(poll, 1000);
+}
+boot();
+</script>
+</body>
+</html>

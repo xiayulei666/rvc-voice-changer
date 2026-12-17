@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+
+# 模型权重（不放仓库：见 requirement.md）
+# 注意只忽略项目根的 models/，别写成 models/ —— 那会把 applio_src/rvc/models/ 里的
+# config.json / .gitkeep 也忽略掉，仓库就缺目录骨架了
+/models/
+
+# 运行产物 / 日志 / 本机配置
+logs/
+audio/web/
+voice_changer.conf
+*.part
+*.zip
+
+# 开发期实验 / 备份（不进仓库）
+backup_*/
+scripts/_denoise_exp/
+.vcclient/
+release/

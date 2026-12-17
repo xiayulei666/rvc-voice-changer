@@ -1,0 +1,54 @@
+# rvc-voice-changer 依赖清单（Python 3.12 / Windows x64 / NVIDIA CUDA 12.x）
+#
+# ⚠⚠ torch / torchaudio 故意**不在这个清单里**：
+#   必须装 **CUDA 版**（cu128 轮子）。PyPI 默认的 torch==2.11.0 是 "+cpu" 纯 CPU 版，
+#   RVC 实时推理会慢到跑不动（每块推理 > 200ms，直接欠载）。
+#   → 一键装（推荐）：install_env.bat [proxy]
+#   → 手动装：
+#       py -3.12 -m venv .venv
+#       .\.venv\Scripts\python.exe -m pip install torch==2.11.0 torchaudio==2.11.0 ^
+#           --index-url https://download.pytorch.org/whl/cu128 --force-reinstall --no-deps
+#       .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+#     （注意必须 --force-reinstall：pip 认为 "2.11.0+cpu" 已经满足 "==2.11.0"，
+#       不加就会把 CPU 版留下）
+#
+# 本机 pip 不读 Windows 系统代理，拉不动就在命令后加 --proxy http://127.0.0.1:7897
+#
+# 装完跑自检：.\.venv\Scripts\python.exe scripts\selfcheck.py
+
+# --- 数值 / 音频 ---
+numpy==2.5.4
+scipy==1.17.1
+librosa==1.0.1
+soxr==1.2.0
+soundfile==0.14.0
+sounddevice==0.5.5
+resampy==0.4.3
+
+# --- 变声引擎（Applio 推理核心）---
+faiss-cpu==1.16.1
+transformers==5.9.0
+einops==0.8.2
+torchcrepe==0.0.24
+torchfcpe==0.0.4
+matplotlib==3.10.9
+onnxruntime==1.31.1        # Applio 的 infer.py 顶层会 import wrapper（import onnxruntime），必须装
+
+# --- 前端降噪（denoise=dpdfnet / gtcrn 时用；不降噪也建议装，缺模型会自动跳过）---
+sherpa_onnx==1.13.8
+
+# --- HTTP 服务（14101 / Web UI / Swagger）---
+fastapi==0.135.3
+uvicorn==0.44.0
+python-multipart==0.0.29
+
+# --- Windows 音频设备（mmsys / pycaw 读系统默认端点）---
+comtypes==1.4.17
+pycaw==20260927
+psutil==7.2.2
+webrtcvad-wheels==2.0.14.post1
+
+# --- 杂项（Applio 工具模块引用）---
+requests==2.31.0
+tqdm==4.67.3
+click==8.4.1
